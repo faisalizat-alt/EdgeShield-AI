@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EdgeShield AI · Edge monitoring lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#18263c;font:14px/1.5 system-ui,sans-serif}main,header{max-width:1160px;margin:auto;padding:0 22px}nav{background:#11233c;color:white}header,.row,.tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-block:17px}header b{font-size:19px;display:flex;gap:10px;align-items:center}header span{color:#a9e6d8}h1{font-size:clamp(26px,4vw,36px);margin:26px 0 2px;letter-spacing:-1.3px}h2{font-size:17px;margin:0 0 10px}p{margin:0 0 15px;color:#52647a}small,footer{color:#51647b;font-size:13px}button,select{background:white;border:1px solid #ccd6e3;color:inherit;font:inherit;font-weight:550;border-radius:8px;padding:8px 11px;cursor:pointer;max-width:100%}button:hover{background:#eef2ff}button:disabled{opacity:.4;cursor:default}#save{color:white;background:#354ac5;border:none;padding:11px 17px}.grid{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin:16px 0}section,details{padding:20px;background:white;border:1px solid #dfe4ed;border-radius:14px;min-width:0}table{width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums;font-size:13px}td,th{padding:10px 5px;border-bottom:1px solid #e9edf4}th{font-weight:550;color:#54647b}td:first-child,th:first-child{text-align:left}td button{border:0;color:#354ac5;background:none;padding:2px}tr.selected{background:#eef1ff}.tools{justify-content:flex-start;margin-bottom:9px}input{accent-color:#394cc8;width:100%}output{font-weight:650;color:#354ac5}#summary{margin:14px 0 0;color:#243757}.teal{color:#087464}.blue{color:#354ac5}.bars{display:grid;grid-template-columns:116px 1fr 55px;gap:7px 10px;align-items:center;margin:12px 0}.bars div{background:#eef1f7;border-radius:5px;overflow:hidden}.bars i{display:block;height:8px;background:#384cd3}.bars i+i{background:#168376;margin-top:3px}#trend{width:100%;height:auto;margin-top:8px}summary{cursor:pointer;font-weight:600}details p{margin:10px 0}footer{padding:20px 0}.scroll{overflow:auto}.pager{margin-top:14px}#detail p{margin:12px 0} @media(max-width:840px){.grid{grid-template-columns:1fr}section{padding:14px}main,header{padding-inline:12px}td,th{padding:9px 3px}table{font-size:12px}}
+</style>
+<nav><header><b><svg width="28" height="32" viewBox="0 0 28 32" fill="none" stroke="#78e5cb" stroke-width="2"><path d="M14 2L26 7V16Q26 24 14 30Q2 24 2 16V7Z"/><path d="M5 16H10L13 10L16 21L19 16H23"/></svg>EdgeShield AI</b><span>Synthetic data · Offline lab</span></header></nav>
+<main><div class="row"><div><h1>Edge anomaly review</h1><p>30 simulated gateways · 48 five-minute windows each · 4 hours</p></div><button id="save">Export all scores ↓</button></div>
+<div class="grid"><section><h2>Detection comparison</h2>
+<div class="row"><label for="cut">Alert at or above percentile <output id="value"></output></label><button id="reset">Reset</button></div>
+<input type="range" id="cut" min="90" max="100" step=".1" value="98">
+<div class="scroll"><table><thead><tr><th>Method</th><th>Detected</th><th>Missed</th><th>False alarms</th><th>Recall</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p id="summary" aria-live="polite"></p></section>
+<section><h2>Alerts by simulated condition</h2><small><b class="blue">■ Isolation Forest</b>　<b class="teal">■ Fixed rules</b> · % flagged in each group</small><div id="breakdown"></div><small>Normal and busy periods are benign. Alerts in those groups count as false alarms.</small></section></div>
+<div class="grid"><section><h2>Review queue</h2>
+<div class="tools"><select id="filter" aria-label="Alert filter"><option value="any">Either method</option><option value="diff">Disagreements</option><option value="ai">Model only</option><option value="fixed">Rules only</option><option value="miss">Missed by both</option><option value="all">All windows</option></select><select id="group" aria-label="Simulated condition"><option value="-1">All conditions</option></select></div>
+<div class="scroll"><table><thead><tr><th>Gateway</th><th>Time</th><th>Rank</th><th>Model</th><th>Rules</th><th>Condition</th></tr></thead><tbody id="list"></tbody></table></div>
+<div class="row pager"><button id="prev">← Prev</button><small id="count"></small><button id="next">Next →</button></div></section>
+<section id="detail"></section></div>
+<details><summary>How to interpret this experiment</summary>
+<p>The Isolation Forest compares each gateway’s CPU, outbound rate, failed logins and packet loss with its own historical norms. Rank is the percentage of normal calibration windows with anomaly scores at or below this score. It is not the probability of an attack.</p>
+<p>The fixed rule alerts at CPU ≥ 90%, outbound ≥ 150 Mbps, failed logins ≥ 8 or packet loss ≥ 3%. The model trained on 5,760 normal windows. Another 2,880 normal windows set the reference distribution. Evaluation uses separate simulated windows from the same devices.</p>
+<p>Injected conditions are illustrative. A surge can have benign causes. The simulator has no connection to live networks and performs no automated blocking. Changing the threshold here is exploratory. Use new data for a final evaluation.</p></details>
+<footer>EdgeShield AI · Faisal Rahman · Research prototype · Independent validation pending</footer></main>
+<script>
+const D=/*DATA*/
+const el=id=>document.getElementById(id), rows=D.rows
+let page=0,view=[],chosen=null
+const clock=t=>String(Math.floor(t/12)).padStart(2,'0')+':'+String(t%12*5).padStart(2,'0')
+const truth=r=>r.y>0&&r.y<4,ai=r=>r.rank>=Number(el('cut').value)
+const matches=r=>({any:ai(r)||r.rule,diff:ai(r)!==r.rule,ai:ai(r)&&!r.rule,fixed:!ai(r)&&r.rule,miss:truth(r)&&!ai(r)&&!r.rule,all:true})[el('filter').value]
+const groups=D.labels.map((l,i)=>rows.filter(r=>r.y===i))
+el('group').innerHTML+=D.labels.map((l,i)=>'<option value="'+i+'">'+l+'</option>').join('')
+function counts(fn){
+ const flagged=rows.filter(fn),tp=flagged.filter(truth).length,fnn=rows.filter(truth).length-tp
+ return [tp,fnn,flagged.length-tp,(100*tp/(tp+fnn)).toFixed(1)+'%']
+}
+function compare(){
+ el('value').textContent=(+el('cut').value).toFixed(1)
+ const a=counts(ai),b=counts(r=>r.rule)
+ el('scores').innerHTML=[['Isolation Forest',...a],['Fixed rules',...b]].map((r,i)=>'<tr><td class="'+(i?'teal':'blue')+'">'+r.join('</td><td>')+'</td></tr>').join('')
+ el('summary').textContent='Of 110 injected anomalies, '+rows.filter(r=>truth(r)&&ai(r)&&!r.rule).length+' were caught only by the model and '+rows.filter(r=>truth(r)&&!ai(r)&&r.rule).length+' only by the rules.'
+ el('breakdown').innerHTML=groups.map((g,i)=>{
+ const x=g.filter(ai).length,y=g.filter(r=>r.rule).length
+ return '<div class="bars"><span>'+D.labels[i]+'</span><div><i style="width:'+100*x/g.length+'%"></i><i style="width:'+100*y/g.length+'%"></i></div><small><b class="blue">'+x+'</b> / <b class="teal">'+y+'</b></small></div>'
+ }).join('')+'<small>Counts at right show model / rule alerts.</small>'
+ refresh()
+}
+function refresh(){
+ page=0;view=rows.filter(r=>matches(r)&&(+el('group').value===-1||+el('group').value===r.y)).sort((a,b)=>b.rank-a.rank);draw()
+}
+function draw(index=0){
+ const batch=view.slice(page*8,page*8+8)
+ chosen=batch[index]
+ el('list').innerHTML=batch.map((r,i)=>'<tr class="'+(i===index?'selected':'')+'"><td><button data-index="'+i+'">'+r.id+'</button></td><td>'+clock(r.t)+'</td><td>'+r.rank.toFixed(2)+'</td><td>'+(ai(r)?'Alert':'–')+'</td><td>'+(r.rule?'Alert':'–')+'</td><td>'+D.labels[r.y]+'</td></tr>').join('')
+ el('prev').disabled=!page;el('next').disabled=(page+1)*8>=view.length
+ el('count').textContent=view.length?(page*8+1)+'–'+(page*8+batch.length)+' of '+view.length:'No matches'
+ const r=chosen
+ if(!r){el('detail').innerHTML='<h2>No matching windows</h2><p>Change the filters or reset the dashboard.</p>';return}
+ const hist=rows.filter(q=>q.id===r.id),mu=D.means[+r.id.slice(3)-1]
+ el('detail').innerHTML='<h2>'+r.id+' · '+clock(r.t)+'</h2><p>'+D.labels[r.y]+' · '+(truth(r)?'Injected anomaly':'Benign window')+'</p><small>Four-hour anomaly rank · selected window in gold</small><svg id="trend" viewBox="0 0 480 116" role="img" aria-label="Anomaly percentile across 48 time windows">'+hist.map((q,i)=>'<rect x="'+(10*i)+'" y="'+(110-q.rank)+'" width="7" height="'+q.rank+'" rx="2" fill="'+(q===r?'#d58913':ai(q)?'#354ac5':'#c0cce1')+'"/>').join('')+'<path d="M0 '+(110-Number(el('cut').value))+'h480" stroke="#24324a" stroke-dasharray="4 3"/></svg><table><thead><tr><th>Metric</th><th>Value</th><th>Usual mean</th><th>Std. devs</th></tr></thead><tbody>'+D.metrics.map((m,i)=>'<tr><td>'+m+'</td><td>'+r.x[i]+'</td><td>'+mu[i]+'</td><td>'+r.z[i]+'</td></tr>').join('')+'</tbody></table><p>Signed deviations show how far each reading is from this gateway’s training mean. They do not establish a cause.</p>'
+}
+el('list').onclick=e=>{if(e.target.dataset.index!==undefined)draw(+e.target.dataset.index)}
+el('prev').onclick=()=>{page--;draw()};el('next').onclick=()=>{page++;draw()}
+el('group').onchange=el('filter').onchange=refresh;el('cut').oninput=compare
+el('reset').onclick=()=>{el('group').value='-1';el('filter').value='any';el('cut').value=98;compare()}
+function csv(){return 'gateway,time,cpu_pct,out_mbps,failed_logins,loss_pct,condition,rank,threshold,model_alert,rule_alert\n'+rows.map(r=>[r.id,clock(r.t),...r.x,D.labels[r.y],r.rank,el('cut').value,ai(r),r.rule].join(',')).join('\n')}
+el('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv()],{type:'text/csv'}));a.download='edge-scores.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+compare()
+</script></html>
